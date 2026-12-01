@@ -927,6 +927,27 @@ fn consuming_output_rows_preserves_request_timing_and_legacy_missing_values() {
         .collect::<Vec<_>>();
     let consumed = OutputChunk::from_batch(batch).unwrap().collect::<Vec<_>>();
     assert_eq!(consumed, borrowed);
+    assert!(consumed
+        .iter()
+        .all(|(_, chunk)| chunk.output_full_vocab_topk.is_empty()));
     assert_eq!(consumed[1].1.request_timing, Some(timing));
     assert_eq!(consumed[0].1.request_timing, None);
+}
+
+#[tokio::test]
+async fn unsupported_full_vocabulary_output_does_not_break_ordinary_generation() {
+    let (client, _engines) = connect(1, Routing::Aggregated(LoadBalance::RoundRobin)).await;
+    let mut full = request("full", Some(1));
+    full.return_full_vocab_topk = true;
+    let Err(error) = client.generate(full).await else {
+        panic!("unsupported full-vocabulary output must be refused");
+    };
+    assert!(matches!(error, Error::InvalidRequest(_)), "{error}");
+    assert_eq!(client.in_flight(), vec![0]);
+
+    let mut stream = client.generate(request("ordinary", Some(1))).await.unwrap();
+    let chunk = stream.next().await.unwrap().unwrap();
+    assert_eq!(chunk.output_ids.len(), 1);
+    assert!(chunk.output_full_vocab_topk.is_empty());
+    assert_eq!(chunk.finish_reason.as_deref(), Some("length"));
 }

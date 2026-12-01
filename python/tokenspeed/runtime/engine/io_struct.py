@@ -155,6 +155,8 @@ class TokenizedGenerateReqInput(BaseReq, kw_only=True):
     peer_holder: str | None = None
     # Router estimate of additional usable peer tokens beyond the local prefix.
     peer_expected_tokens: int | None = None
+    # Recognized for wire compatibility; the engine refuses this unsupported option.
+    return_full_vocab_topk: bool = False
     # array_like declaration order is the wire contract; append new fields here.
 
 

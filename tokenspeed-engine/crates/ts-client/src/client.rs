@@ -89,6 +89,9 @@ pub struct OutputChunk {
     pub output_top_logprobs: Option<TopLogprobs>,
     /// Request boundaries returned once on the terminal chunk.
     pub request_timing: Option<ts_wire::RequestTiming>,
+    /// Packed full-vocabulary rows, absent for ordinary output.
+    /// This engine revision refuses full-vocabulary requests before admission.
+    pub output_full_vocab_topk: Vec<u8>,
 }
 
 impl OutputChunk {
@@ -123,6 +126,7 @@ impl OutputChunk {
             let reason = take(&mut batch.finished_reasons, i);
             let chunk = Self {
                 request_timing: take(&mut batch.request_timing, i),
+                output_full_vocab_topk: Vec::new(),
                 output_ids: take(&mut batch.output_ids, i),
                 finish_reason: (!reason.is_empty()).then_some(reason),
                 prompt_tokens: batch.prompt_tokens[i],
@@ -165,6 +169,7 @@ impl From<&RequestOutput<'_>> for OutputChunk {
         }
         Self {
             request_timing: row.request_timing.cloned(),
+            output_full_vocab_topk: Vec::new(),
             output_ids: row.output_ids.to_vec(),
             finish_reason: row.finish_reason.map(str::to_owned),
             prompt_tokens: row.prompt_tokens,
@@ -242,6 +247,7 @@ impl Pending {
             input_top_logprobs: None,
             output_top_logprobs: None,
             request_timing: None,
+            output_full_vocab_topk: Vec::new(),
         }
     }
 }
@@ -613,6 +619,11 @@ impl EngineClient {
                 ))
             }
         };
+        if request.return_full_vocab_topk {
+            return Err(Error::InvalidRequest(
+                "full-vocabulary output is not supported by this client".to_owned(),
+            ));
+        }
         if let Some(reason) = self.shared.closed() {
             return Err(Error::Unavailable(reason));
         }

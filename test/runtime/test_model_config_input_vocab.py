@@ -24,6 +24,7 @@ import json
 import os
 import sys
 
+import msgspec
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -89,6 +90,45 @@ def test_input_and_output_vocabularies_are_independent(tmp_path, output_fields):
     assert model.input_vocab_size == 128
     assert model.vocab_size == (output_fields.get("output_vocab_size") or 128)
     assert model.hf_text_config.vocab_size == 128
+
+
+@pytest.mark.parametrize("output_vocab_size", [64, 128])
+def test_ready_response_reports_resolved_output_vocabulary(tmp_path, output_vocab_size):
+    from tokenspeed.runtime.engine.scheduler_utils import SchedulerCacheGeometry
+    from tokenspeed.runtime.engine.zmq_wire import engine_ready_response
+
+    model = _load(
+        tmp_path,
+        input_vocab_size=128,
+        output_fields={"output_vocab_size": output_vocab_size},
+    )
+    args = ServerArgs(
+        model=str(tmp_path),
+        device="cpu",
+        max_num_seqs=2,
+        chunked_prefill_size=128,
+    )
+    geometry = SchedulerCacheGeometry(
+        prefix_granularity=64,
+        num_device_pages=2,
+        num_usable_pages=1,
+        token_capacity=64,
+    )
+    ready = engine_ready_response(
+        server_args=args,
+        model_config=model,
+        geometry=geometry,
+        multimodal_encoder_dtype=None,
+        world_size=1,
+        dp_size=1,
+        attn_tp_size=1,
+        dp_rank=0,
+        kv_cache_size_tokens=64,
+        bootstrap=None,
+    )
+    payload = msgspec.msgpack.decode(msgspec.msgpack.encode(ready))
+    assert payload["output_vocab_size"] == output_vocab_size
+    assert model.input_vocab_size == 128
 
 
 @pytest.mark.parametrize("size", [0, -1, True, 96.5])

@@ -200,6 +200,7 @@ fn generate_text() {
             shared_prefix_tokens: vec![1, 3],
             peer_holder: Some(s("10.0.0.2:7100")),
             peer_expected_tokens: Some(128),
+            return_full_vocab_topk: false,
         },
     );
 }
@@ -737,8 +738,17 @@ fn handshake_ready_response() {
             spatial_merge_size: Some(2),
             image_token_id: Some(248056),
             video_token_id: Some(248057),
+            output_vocab_size: Some(128000),
         },
     );
+}
+
+#[test]
+fn older_ready_messages_omit_output_vocabulary() {
+    let ready = Value::Map(vec![("dtype".into(), "bfloat16".into())]);
+    let frames = encode_frames(&ready);
+    let decoded: EngineCoreReadyResponse = decode_frames(&frames).unwrap();
+    assert_eq!(decoded.output_vocab_size, None);
 }
 
 #[test]
@@ -795,6 +805,7 @@ fn generate_from_an_older_client_preserves_session_and_tokens() {
     let Value::Array(mut fields) = decode_frames::<Value>(&frames[1..]).unwrap() else {
         panic!("generate messages must be arrays");
     };
+    assert_eq!(fields.pop(), Some(Value::Bool(false)));
     assert_eq!(fields.pop(), Some(Value::from(128)));
     expected.peer_expected_tokens = None;
     assert_eq!(fields.pop(), Some(Value::from("10.0.0.2:7100")));

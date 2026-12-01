@@ -107,8 +107,15 @@ What an engine registers with tells its frontend what it serves: the
 request types it takes (an encode server takes encode requests only), the
 field order of the positional structs on its wire, its role and, for a
 prefill or encode server, where its bootstrap server listens, and the
-checkpoint facts a frontend computes multimodal positions from. A frontend
-may name a control operation by method (a control call, as SMG's gateway
+checkpoint facts a frontend computes multimodal positions from. It also receives
+the target's resolved output vocabulary size. Encode-only and
+older registrations may omit it. This metadata does not advertise support for
+full-vocabulary score output: this revision recognizes that request option for
+frontend compatibility. The client refuses it before dispatch, and the engine
+refuses it before admission for other frontends. Ordinary client output
+therefore carries no full-vocabulary payload.
+
+A frontend may name a control operation by method (a control call, as SMG's gateway
 calls every scheduler it drives); the transport turns it into the engine's
 own operation and answers it under its call id once the operation's reply
 comes back, so the loop sees only its own operations.

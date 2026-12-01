@@ -482,6 +482,8 @@ fn request_view(request: &TokenizedGenerateReqInput, limits: &IngressLimits) -> 
         Some("custom logit processors are not supported by this engine host")
     } else if request.return_hidden_states {
         Some("hidden states are not supported by this engine host")
+    } else if request.return_full_vocab_topk {
+        Some("full-vocabulary output is not supported by this engine host")
     } else {
         None
     };
@@ -672,6 +674,17 @@ mod tests {
             },
             Admitted::Run(admission) => panic!("expected a refusal, admitted {}", admission.rid),
         }
+    }
+
+    #[test]
+    fn full_vocabulary_requests_are_refused_before_admission() {
+        let mut full = request("full", vec![1], SamplingParams::default());
+        full.return_full_vocab_topk = true;
+        let refused = admit(full, &limits()).unwrap();
+        assert!(refused_message(refused).contains("full-vocabulary output is not supported"));
+
+        let ordinary = request("ordinary", vec![1], SamplingParams::default());
+        assert!(matches!(admit(ordinary, &limits()), Some(Admitted::Run(_))));
     }
 
     #[test]

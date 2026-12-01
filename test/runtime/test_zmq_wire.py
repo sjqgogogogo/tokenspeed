@@ -113,7 +113,7 @@ def test_generate_request_is_tagged_positional_tuple():
     raw = msgspec.msgpack.decode(_encode_payload(req))
     assert isinstance(raw, list)
     assert raw[0] == "TokenizedGenerateReqInput"
-    assert len(raw) == 25  # tag + 24 fields (data_parallel_rank appended last)
+    assert len(raw) == 31  # tag + 30 fields, with optional fields appended
     assert raw[1] == "x"  # rid
     assert raw[2] is None  # http_worker_ipc
     assert raw[3] is None  # input_text
@@ -123,13 +123,14 @@ def test_generate_request_is_tagged_positional_tuple():
     assert raw[10] is True  # stream
 
 
-def test_the_dp_pin_rides_last():
-    # The wire is append-only: the attention-DP pin, the newest field, stays
-    # the request's last element.
-    req = _make_request(rid="x", input_ids=[9])
+def test_dp_pin_survives_new_optional_request_fields():
+    req = _make_request(rid="x", input_ids=[9], return_full_vocab_topk=True)
     req.data_parallel_rank = 3
-    raw = msgspec.msgpack.decode(_encode_payload(req))
-    assert raw[-1] == 3
+    [decoded] = zmq_wire.decode_request_frames(
+        [zmq_wire.REQ_TYPE_ADD, _encode_payload(req)]
+    )
+    assert decoded.data_parallel_rank == 3
+    assert decoded.return_full_vocab_topk is True
 
 
 def test_sampling_params_wire_order():
@@ -222,6 +223,26 @@ def test_ready_response_is_map_encoded():
     raw_engine_ready = msgspec.msgpack.decode(zmq_wire.encode(engine_ready))
     assert raw_engine_ready["dtype"] == "float16"
     assert raw_engine_ready["multimodal_encoder_dtype"] == "bfloat16"
+
+
+def test_ready_output_vocabulary_is_optional_for_older_engines():
+    old = msgspec.msgpack.encode({"dtype": "bfloat16", "max_model_len": 128})
+    ready = msgspec.msgpack.decode(old, type=zmq_wire.WireEngineCoreReadyResponse)
+    assert ready.output_vocab_size is None
+    ready.output_vocab_size = 64
+    decoded = msgspec.msgpack.decode(
+        zmq_wire.encode(ready), type=zmq_wire.WireEngineCoreReadyResponse
+    )
+    assert decoded.output_vocab_size == 64
+
+
+def test_full_vocabulary_option_roundtrips_without_becoming_logprobs():
+    request = _make_request(return_full_vocab_topk=True, return_logprob=False)
+    [decoded] = zmq_wire.decode_request_frames(
+        [zmq_wire.REQ_TYPE_ADD, _encode_payload(request)]
+    )
+    assert decoded.return_full_vocab_topk is True
+    assert decoded.return_logprob is False
 
 
 def test_an_encode_server_registers_its_role_bootstrap_and_model_facts():
