@@ -272,8 +272,13 @@ class AttnConfig:
                 raise ValueError(
                     "DSA query context parallelism requires KVP equal to QCP"
                 )
-            if torch.device(self.device).type != "cuda":
+            device_type = torch.device(self.device).type
+            if not is_v41 and device_type != "cuda":
                 raise ValueError("GPU query context parallelism requires CUDA")
+            if is_v41 and device_type not in ("cuda", "npu"):
+                raise ValueError(
+                    "V4.1 query context parallelism requires CUDA or Ascend NPU"
+                )
             # The sharded KV write gathers the rotated latent and stores it
             # with latent_store, which writes native (bf16) rows only.
             if not is_v41 and (

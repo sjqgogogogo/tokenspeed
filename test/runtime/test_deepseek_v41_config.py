@@ -387,6 +387,32 @@ def test_model_config_uses_nested_mla_dims_without_yarn_scale(runtime_config):
     }
 
 
+@pytest.mark.parametrize("device", ["cuda", "npu", "cpu"])
+def test_v41_query_context_parallel_device_validation(runtime_config, device):
+    if device == "npu":
+        pytest.importorskip("torch_npu")
+    args, model = runtime_config
+    config = _create_attn_config(args, model, is_draft=False)
+    topology = dict(
+        device=device,
+        qcp_size=8,
+        qcp_rank=0,
+        qcp_group=tuple(range(8)),
+        kvp_size=8,
+        kvp_rank=0,
+        kvp_group=tuple(range(8)),
+    )
+    if device == "cpu":
+        with pytest.raises(ValueError, match="query context parallelism requires"):
+            replace(config, **topology)
+        return
+    sharded = replace(config, **topology)
+    assert sharded.qcp_group == sharded.kvp_group == tuple(range(8))
+    assert sharded.component(DeepseekV41AttnConfig) == config.component(
+        DeepseekV41AttnConfig
+    )
+
+
 @pytest.mark.parametrize("overlap_depth", [0, 1])
 def test_config_selects_flash_recipe_and_checks_geometry(runtime_config, overlap_depth):
     args, model = runtime_config

@@ -2750,6 +2750,12 @@ partials are merged by LSE -- and belongs to the attention backends.
 Aggregated engines reuse the sharded-cache prefill and DCP decode paths in
 separate rounds. This section is about the storage side.
 
+V4.1 model-level query context parallelism uses the same row and page plans
+on CUDA and Ascend NPU. Its platform backend owns the projections and packed
+KV writes, so the common configuration accepts both device types. GPU DSA
+retains its CUDA and BF16-cache requirements; CPU configurations cannot enable
+query context parallelism.
+
 A recipe declares each group as a `(CacheGroupSpec, fields)` tuple.
 `CacheGroupSpec.shard_count` defaults to 1 (replicated); a larger value assigns
 virtual blocks cyclically across that many owners (the KVP size). The memory plan continues
